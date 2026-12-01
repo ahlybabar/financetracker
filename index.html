@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#111315" id="meta-theme-color">
+  <meta name="description" content="Our Finances: private local personal finance and monthly savings ledger for Ali and Centein.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Our Finances — Personal &amp; Household Ledger</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Space+Grotesk:wght@400;500;600;700&display=swap">
+
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./assets/icons/icon.svg">
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+
+  <script>
+    // Apply only non-financial UI theme preference before first paint to prevent flicker.
+    (function () {
+      try {
+        var savedTheme = localStorage.getItem('our_finances_theme');
+        if (savedTheme === 'light' || savedTheme === 'dark') {
+          document.documentElement.setAttribute('data-theme', savedTheme);
+          var meta = document.getElementById('meta-theme-color');
+          if (meta) meta.setAttribute('content', savedTheme === 'light' ? '#F6F5F1' : '#111315');
+        }
+      } catch (_) {}
+    })();
+  </script>
+</head>
+<body>
+  <!-- Global Storage Fatal / Warning Banner -->
+  <div id="db-fatal-banner" class="fatal-banner hidden" role="alert">
+    <div class="fatal-banner-inner">
+      <strong id="db-fatal-title">Local database issue</strong>
+      <span id="db-fatal-message"></span>
+    </div>
+  </div>
+
+  <!-- WELCOME / WORKSPACE SELECTION VIEW -->
+  <main id="welcome-view" class="welcome-view hidden" aria-labelledby="welcome-heading">
+    <div class="welcome-container">
+      <header class="welcome-topbar">
+        <div class="brand-lockup">
+          <svg class="brand-mark" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+            <path d="M3 10h18"></path>
+            <path d="M9 10v10"></path>
+          </svg>
+          <span class="brand-wordmark">Our Finances</span>
+        </div>
+
+        <div class="welcome-topbar-actions">
+          <button type="button" class="text-action-btn" id="welcome-open-backups-btn">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>Data &amp; Backups</span>
+          </button>
+          <button type="button" class="text-action-btn" id="welcome-theme-btn">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2"></path>
+              <path d="M12 20v2"></path>
+              <path d="m4.93 4.93 1.41 1.41"></path>
+              <path d="m17.66 17.66 1.41 1.41"></path>
+              <path d="M2 12h2"></path>
+              <path d="M20 12h2"></path>
+              <path d="m6.34 17.66-1.41 1.41"></path>
+              <path d="m19.07 4.93-1.41 1.41"></path>
+            </svg>
+            <span id="welcome-theme-label">Light mode</span>
+          </button>
+        </div>
+      </header>
+
+      <section class="welcome-hero" aria-label="Workspace overview">
+        <div class="welcome-hero-copy">
+          <h1 id="welcome-heading" class="welcome-title">
+            Personal ledgers and <span class="serif-accent">shared savings</span>, kept on this device.
+          </h1>
+          <p class="welcome-subtitle">
+            Record monthly income and peso expenses separately for Ali and Centein, mark completed months once every transaction is entered, and review combined household totals without modifying individual histories.
+          </p>
+          <div class="hero-cta-row">
+            <button type="button" class="btn btn-primary" id="welcome-primary-cta-btn" data-select-profile="ali">
+              <span>Open Ali's Ledger</span>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14"></path>
+                <path d="m12 5 7 7-7 7"></path>
+              </svg>
+            </button>
+            <div class="hero-secondary-links">
+              <button type="button" class="text-link" data-select-profile="centein">Open Centein</button>
+              <span class="link-sep" aria-hidden="true">/</span>
+              <button type="button" class="text-link" data-select-profile="combined">Combined Overview</button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="ledger-focal-panel" aria-label="Choose a financial workspace">
+          <div class="ledger-panel-header">
+            <span class="ledger-panel-title">Workspaces</span>
+            <span class="ledger-panel-period" id="welcome-ledger-year">2026 · Asia/Manila</span>
+          </div>
+
+          <div class="ledger-workspace-list">
+            <button type="button" class="ledger-workspace-row row-ali" data-select-profile="ali">
+              <div class="ledger-row-main">
+                <div class="ledger-row-heading">
+                  <span class="workspace-marker marker-ali" aria-hidden="true"></span>
+                  <h2>Ali</h2>
+                  <span class="workspace-scope">Personal space</span>
+                </div>
+                <p class="profile-meta" id="welcome-meta-ali">Track monthly income, personal categories, expenses, and savings.</p>
+              </div>
+              <span class="ledger-row-arrow" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 18l6-6-6-6"></path>
+                </svg>
+              </span>
+            </button>
+
+            <button type="button" class="ledger-workspace-row row-centein" data-select-profile="centein">
+              <div class="ledger-row-main">
+                <div class="ledger-row-heading">
+                  <span class="workspace-marker marker-centein" aria-hidden="true"></span>
+                  <h2>Centein</h2>
+                  <span class="workspace-scope">Personal space</span>
+                </div>
+                <p class="profile-meta" id="welcome-meta-centein">Independent personal categories, expenses, and monthly savings.</p>
+              </div>
+              <span class="ledger-row-arrow" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 18l6-6-6-6"></path>
+                </svg>
+              </span>
+            </button>
+
+            <button type="button" class="ledger-workspace-row row-combined" data-select-profile="combined">
+              <div class="ledger-row-main">
+                <div class="ledger-row-heading">
+                  <span class="workspace-marker marker-combined" aria-hidden="true"></span>
+                  <h2>Our Financial Journey</h2>
+                  <span class="workspace-scope scope-combined">Household view</span>
+                </div>
+                <p class="profile-meta" id="welcome-meta-combined">Aggregates Ali and Centein together without modifying personal records.</p>
+              </div>
+              <span class="ledger-row-arrow" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 18l6-6-6-6"></path>
+                </svg>
+              </span>
+            </button>
+          </div>
+        </aside>
+      </section>
+
+      <footer class="welcome-disclosure" aria-label="Local browser storage notice">
+        <div class="disclosure-heading">
+          <h3>Browser-only storage</h3>
+          <span class="disclosure-db-tag">IndexedDB · Offline capable</span>
+        </div>
+        <p class="disclosure-copy">
+          Records save directly to this browser's local IndexedDB database. There is no cloud server, account login, or automatic cross-device sync. Anyone using this browser profile can open these records, and exporting a JSON file from <strong>Data &amp; Backups</strong> is required when transferring history between devices.
+        </p>
+      </footer>
+    </div>
+  </main>
+
+  <!-- MAIN APPLICATION SHELL -->
+  <div id="app-shell" class="app-shell hidden">
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="header-left">
+          <button type="button" class="brand-button" id="brand-home-btn" title="Return to workspace selection">
+            <svg class="brand-mark" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+              <path d="M3 10h18"></path>
+              <path d="M9 10v10"></path>
+            </svg>
+            <span class="brand-name">Our Finances</span>
+          </button>
+        </div>
+
+        <div class="header-controls">
+          <div class="profile-switcher" role="group" aria-label="Workspace switcher">
+            <button type="button" class="switcher-pill" data-switch-profile="ali">Ali</button>
+            <button type="button" class="switcher-pill" data-switch-profile="centein">Centein</button>
+            <button type="button" class="switcher-pill" data-switch-profile="combined">Combined</button>
+          </div>
+
+          <div class="header-meta-pills">
+            <span class="meta-pill" id="header-period-pill" title="Selected period">2026</span>
+            <span class="status-pill status-ready" id="storage-status-pill" role="status" aria-live="polite">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span class="status-text" id="storage-status-text">IndexedDB Ready</span>
+            </span>
+            <button type="button" class="icon-btn" id="open-settings-btn" aria-label="Settings and storage information" title="Settings and storage information">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="4" y1="21" x2="4" y2="14"></line>
+                <line x1="4" y1="10" x2="4" y2="3"></line>
+                <line x1="12" y1="21" x2="12" y2="12"></line>
+                <line x1="12" y1="8" x2="12" y2="3"></line>
+                <line x1="20" y1="21" x2="20" y2="16"></line>
+                <line x1="20" y1="12" x2="20" y2="3"></line>
+                <line x1="1" y1="14" x2="7" y2="14"></line>
+                <line x1="9" y1="8" x2="15" y2="8"></line>
+                <line x1="17" y1="16" x2="23" y2="16"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Primary Navigation -->
+      <nav class="main-nav" aria-label="Main navigation">
+        <div class="main-nav-inner">
+          <button type="button" class="nav-item" data-nav="overview">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="7" height="7" x="3" y="3" rx="1"></rect>
+              <rect width="7" height="7" x="14" y="3" rx="1"></rect>
+              <rect width="7" height="7" x="14" y="14" rx="1"></rect>
+              <rect width="7" height="7" x="3" y="14" rx="1"></rect>
+            </svg>
+            <span>Overview</span>
+          </button>
+          <button type="button" class="nav-item" data-nav="expenses">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"></path>
+              <path d="M14 8H8"></path>
+              <path d="M16 12H8"></path>
+              <path d="M13 16H8"></path>
+            </svg>
+            <span>Monthly Expenses</span>
+          </button>
+          <button type="button" class="nav-item" data-nav="savings">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+              <polyline points="16 7 22 7 22 13"></polyline>
+            </svg>
+            <span>Savings Tracker</span>
+          </button>
+          <button type="button" class="nav-item" data-nav="annual">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+            </svg>
+            <span>Annual Overview</span>
+          </button>
+          <button type="button" class="nav-item" data-nav="combined">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+              <circle cx="9" cy="7" r="4"></circle>
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+            </svg>
+            <span>Combined Finances</span>
+          </button>
+          <button type="button" class="nav-item" data-nav="backups">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+              <path d="M3 5v14a9 3 0 0 0 18 0V5"></path>
+              <path d="M3 12a9 3 0 0 0 18 0"></path>
+            </svg>
+            <span>Data &amp; Backups</span>
+          </button>
+        </div>
+      </nav>
+    </header>
+
+    <div class="workspace-container">
+      <!-- Period Selector Bar -->
+      <section id="period-selector-bar" class="period-bar" aria-label="Year and month selector">
+        <div class="period-top-row">
+          <div class="year-control" role="group" aria-label="Select year">
+            <button type="button" class="icon-btn icon-btn-sm" id="prev-year-btn" aria-label="Previous year" title="Previous year">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m15 18-6-6 6-6"></path>
+              </svg>
+            </button>
+            <label for="year-select" class="sr-only">Year</label>
+            <select id="year-select" class="year-select" aria-label="Selected year"></select>
+            <button type="button" class="icon-btn icon-btn-sm" id="next-year-btn" aria-label="Next year" title="Next year">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m9 18 6-6-6-6"></path>
+              </svg>
+            </button>
+            <button type="button" class="btn btn-ghost btn-xs" id="jump-year-btn" title="Jump to any year">Go to year</button>
+          </div>
+
+          <div class="period-context">
+            <span class="timezone-tag" title="Current period defaults using Asia/Manila timezone">Asia/Manila</span>
+            <button type="button" class="btn btn-ghost btn-xs" id="jump-today-btn">Current Month</button>
+          </div>
+        </div>
+
+        <div class="month-strip" id="month-selector-strip" role="tablist" aria-label="Select month"></div>
+      </section>
+
+      <!-- Main Dynamic View Root -->
+      <main id="main-content" class="main-content" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <!-- Modal Root -->
+  <div id="modal-root" class="modal-backdrop hidden" role="presentation"></div>
+
+  <!-- Live Toast Notification Region -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Application Scripts (classic defer for full compatibility on both GitHub Pages HTTPS and local opening) -->
+  <script defer src="./js/constants.js"></script>
+  <script defer src="./js/calculations.js"></script>
+  <script defer src="./js/database.js"></script>
+  <script defer src="./js/data-access.js"></script>
+  <script defer src="./js/backup-restore.js"></script>
+  <script defer src="./js/insights.js"></script>
+  <script defer src="./js/charts.js"></script>
+  <script defer src="./js/ui.js"></script>
+  <script defer src="./script.js"></script>
+</body>
+</html>
