@@ -31,6 +31,7 @@
 
   const dataAccess = root.OurFinances.dataAccess;
   const backupRestore = root.OurFinances.backupRestore;
+  const cloudSync = root.OurFinances.cloudSync;
   const insightsMod = root.OurFinances.insights;
   const chartsMod = root.OurFinances.charts;
 
@@ -272,6 +273,51 @@
       state.dbReady = true;
       hideFatalBanner();
       renderApp();
+    }
+
+    async function runCloudSync({ silent = false } = {}) {
+      if (!cloudSync || !cloudSync.isConfigured() || !state.dbReady) return null;
+      setStorageStatus('saving', 'Syncing...');
+      try {
+        const result = await cloudSync.syncNow();
+        if (result && result.changedLocal) {
+          state.snapshot = await dataAccess.getAllData();
+          if (!state.incomeDirty) {
+            renderApp();
+          } else {
+            renderPeriodSelector();
+          }
+        }
+        setStorageStatus('saved', 'Saved & synced');
+        return result;
+      } catch (err) {
+        setStorageStatus('error', 'Saved locally (Sync failed)');
+        if (!silent) {
+          showToast(err.message || 'Cloud sync failed.', 'error');
+        }
+        return null;
+      }
+    }
+
+    function triggerBackgroundSync() {
+      if (!cloudSync || !cloudSync.isConfigured()) return;
+      cloudSync.scheduleSync({
+        onStart: () => setStorageStatus('saving', 'Syncing...'),
+        onSuccess: async (result) => {
+          if (result && result.changedLocal) {
+            state.snapshot = await dataAccess.getAllData();
+            if (!state.incomeDirty) {
+              renderApp();
+            } else {
+              renderPeriodSelector();
+            }
+          }
+          setStorageStatus('saved', 'Saved & synced');
+        },
+        onError: () => {
+          setStorageStatus('error', 'Saved locally (Sync failed)');
+        }
+      });
     }
 
     /* ======================================================================
@@ -760,6 +806,7 @@
             await dataAccess.setMonthCompleteStatus(userId, year, month, nextComplete);
             state.snapshot = await dataAccess.getAllData();
             setStorageStatus('saved', 'Saved on this device');
+            triggerBackgroundSync();
             showToast(
               nextComplete
                 ? `${currentSummary.monthName} ${year} marked Complete.`
@@ -814,6 +861,7 @@
           if (seq !== state.incomeWriteSeq) return;
 
           setStorageStatus('saved', 'Saved on this device');
+          triggerBackgroundSync();
 
           if (
             state.activeView === 'overview' &&
@@ -2349,6 +2397,7 @@
           state.pendingBackupFilename = '';
           state.snapshot = await dataAccess.getAllData();
           setStorageStatus('saved', 'Saved on this device');
+          triggerBackgroundSync();
           showToast(
             `Merged backup: +${res.addedMonthlyRecords} month(s), +${res.addedCategories} category(ies), +${res.addedExpenses} expense(s).`,
             'success'
@@ -2505,6 +2554,7 @@
               const created = await dataAccess.addCategory(userId, name);
               state.snapshot = await dataAccess.getAllData();
               setStorageStatus('saved', 'Saved on this device');
+              triggerBackgroundSync();
               if (catSelect.options.length === 1 && catSelect.options[0].value === '') {
                 catSelect.innerHTML = '';
               }
@@ -2574,6 +2624,7 @@
 
               state.snapshot = await dataAccess.getAllData();
               setStorageStatus('saved', 'Saved on this device');
+              triggerBackgroundSync();
 
               const [expY, expM] = expenseDate.split('-').map(Number);
               if (expY !== state.selectedYear || expM !== state.selectedMonth) {
@@ -2625,6 +2676,7 @@
               await dataAccess.deleteExpense(expense.id, expense.userId);
               state.snapshot = await dataAccess.getAllData();
               setStorageStatus('saved', 'Saved on this device');
+              triggerBackgroundSync();
               showToast('Expense deleted.', 'success');
               close();
               renderApp();
@@ -2713,6 +2765,7 @@
               await dataAccess.addCategory(userId, name);
               state.snapshot = await dataAccess.getAllData();
               setStorageStatus('saved', 'Saved on this device');
+              triggerBackgroundSync();
               showToast(`Category "${name}" added.`, 'success');
               close();
               openCategoryManagerModal(userId);
@@ -2729,6 +2782,7 @@
               const res = await dataAccess.addStarterCategoriesForCentein();
               state.snapshot = await dataAccess.getAllData();
               setStorageStatus('saved', 'Saved on this device');
+              triggerBackgroundSync();
               showToast(`Added ${res.added} starter categories for Centein.`, 'success');
               close();
               openCategoryManagerModal('centein');
@@ -2766,6 +2820,7 @@
                   await dataAccess.renameCategory(catId, userId, renameInput.value);
                   state.snapshot = await dataAccess.getAllData();
                   setStorageStatus('saved', 'Saved on this device');
+                  triggerBackgroundSync();
                   showToast('Category renamed.', 'success');
                   close();
                   openCategoryManagerModal(userId);
@@ -2787,6 +2842,7 @@
                 await dataAccess.toggleArchiveCategory(catId, userId, !currentlyArchived);
                 state.snapshot = await dataAccess.getAllData();
                 setStorageStatus('saved', 'Saved on this device');
+                triggerBackgroundSync();
                 showToast(currentlyArchived ? 'Category restored.' : 'Category archived.', 'success');
                 close();
                 openCategoryManagerModal(userId);
@@ -2839,6 +2895,7 @@
               state.pendingBackupFilename = '';
               state.snapshot = await dataAccess.getAllData();
               setStorageStatus('saved', 'Saved on this device');
+              triggerBackgroundSync();
               showToast('Backup restored successfully.', 'success');
               close();
               renderApp();
@@ -2890,6 +2947,8 @@
 
     function openSettingsModal() {
       const activeUserId = state.selectedIndividualUserId;
+      const syncCfg = cloudSync ? cloudSync.getConfig() : { url: '', key: '' };
+      const lastSync = cloudSync ? cloudSync.getLastSyncAt() : null;
       openModal(
         `
           <div class="modal-header">
@@ -2911,6 +2970,33 @@
           </div>
 
           <div class="surface-inset" style="padding:14px">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px">
+              <div>
+                <strong>Cross-Device Cloud Sync (Supabase)</strong>
+                <div class="form-hint">${lastSync ? `Last synced: ${escapeHtml(new Date(lastSync).toLocaleString())}` : 'Syncs desktop and phone via your Supabase project'}</div>
+              </div>
+              <span class="badge ${cloudSync && cloudSync.isConfigured() ? 'badge-complete' : 'badge-unrecorded'}">
+                ${cloudSync && cloudSync.isConfigured() ? 'Configured' : 'Needs URL'}
+              </span>
+            </div>
+            <div class="form-grid" style="gap:10px">
+              <div class="form-field">
+                <label for="cloud-sync-url-input" class="form-label">Supabase Project URL</label>
+                <input id="cloud-sync-url-input" type="url" class="form-input" placeholder="https://your-project.supabase.co" value="${escapeHtml(syncCfg.url)}">
+              </div>
+              <div class="form-field">
+                <label for="cloud-sync-key-input" class="form-label">Publishable Key (never use sb_secret_)</label>
+                <input id="cloud-sync-key-input" type="text" class="form-input" placeholder="sb_publishable_..." value="${escapeHtml(syncCfg.key)}">
+              </div>
+              <p id="cloud-sync-error" class="form-error hidden" role="alert"></p>
+              <div class="view-actions">
+                <button type="button" class="btn btn-primary btn-sm" id="cloud-sync-save-btn">Save &amp; Sync Now</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="cloud-sync-copy-sql-btn">Copy SQL Schema</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="surface-inset" style="padding:14px">
             <strong>Quick Actions</strong>
             <div class="view-actions" style="margin-top:10px">
               <button type="button" class="btn btn-secondary btn-sm" id="settings-cats-btn">Manage ${escapeHtml(getActiveUserDisplayName(activeUserId))}'s Categories</button>
@@ -2921,9 +3007,8 @@
 
           <div class="callout">
             <strong>Storage &amp; Privacy Disclosure:</strong>
-            Financial records are stored locally in <code>IndexedDB (couple_finance_tracker)</code> for this browser profile and origin.
-            This app does not have user accounts, password protection, or cloud sync. Data does not sync automatically across devices;
-            use JSON backups to transfer records.
+            Financial records always save locally in <code>IndexedDB (couple_finance_tracker)</code> for offline speed.
+            When a Supabase Project URL is configured, records also sync bidirectionally with your Supabase database across devices.
           </div>
 
           <div class="modal-footer">
@@ -2937,6 +3022,49 @@
               close();
               openSettingsModal();
             });
+          });
+
+          document.getElementById('cloud-sync-copy-sql-btn')?.addEventListener('click', async () => {
+            if (!cloudSync) return;
+            try {
+              await navigator.clipboard.writeText(cloudSync.SCHEMA_SQL);
+              showToast('SQL schema copied. Paste and run it in Supabase SQL Editor.', 'success');
+            } catch (_) {
+              showToast('Open supabase-schema.sql in the repository and run it in Supabase SQL Editor.', 'warning');
+            }
+          });
+
+          document.getElementById('cloud-sync-save-btn')?.addEventListener('click', async (e) => {
+            if (!cloudSync) return;
+            const errEl = document.getElementById('cloud-sync-error');
+            const urlVal = document.getElementById('cloud-sync-url-input').value;
+            const keyVal = document.getElementById('cloud-sync-key-input').value;
+            errEl.classList.add('hidden');
+            const btn = e.currentTarget;
+            btn.disabled = true;
+            try {
+              cloudSync.setConfig(urlVal, keyVal);
+              if (!cloudSync.isConfigured()) {
+                showToast('Cloud sync URL cleared. Keeping local IndexedDB only.', 'success');
+                setStorageStatus('ready', 'IndexedDB Ready');
+                close();
+                return;
+              }
+              const res = await runCloudSync({ silent: false });
+              if (res) {
+                showToast('Synced local and Supabase records.', 'success');
+                close();
+                openSettingsModal();
+              } else {
+                errEl.textContent = 'Sync failed. Check your Project URL and run supabase-schema.sql first.';
+                errEl.classList.remove('hidden');
+              }
+            } catch (err) {
+              errEl.textContent = err.message || 'Invalid Supabase settings.';
+              errEl.classList.remove('hidden');
+            } finally {
+              btn.disabled = false;
+            }
           });
 
           document.getElementById('settings-cats-btn')?.addEventListener('click', () => {
@@ -3010,6 +3138,16 @@
           renderApp();
         } catch (_) {}
       });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          runCloudSync({ silent: true });
+        }
+      });
+
+      window.addEventListener('online', () => {
+        runCloudSync({ silent: true });
+      });
     }
 
     async function init() {
@@ -3027,6 +3165,9 @@
         await dataAccess.initializeDatabase();
         await refreshFromDatabase();
         setStorageStatus('ready', 'IndexedDB Ready');
+        if (cloudSync && cloudSync.isConfigured()) {
+          runCloudSync({ silent: true });
+        }
       } catch (err) {
         state.dbReady = false;
         setStorageStatus('error', 'Database Unavailable');

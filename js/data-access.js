@@ -5,6 +5,7 @@
     DEFAULT_USERS,
     ALI_DEFAULT_CATEGORIES,
     CENTEIN_STARTER_CATEGORIES,
+    STORAGE_KEYS,
     getPeriodKey,
     normalizeCategoryName,
     generateId
@@ -545,6 +546,34 @@
     });
   }
 
+  function getDeletedExpenseTombstones() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.DELETED_EXPENSES);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function recordDeletedExpenseTombstone(expenseId, deletedAtIso) {
+    try {
+      const map = getDeletedExpenseTombstones();
+      map[expenseId] = deletedAtIso;
+      localStorage.setItem(STORAGE_KEYS.DELETED_EXPENSES, JSON.stringify(map));
+    } catch (_) {}
+  }
+
+  function clearDeletedExpenseTombstone(expenseId) {
+    try {
+      const map = getDeletedExpenseTombstones();
+      if (Object.prototype.hasOwnProperty.call(map, expenseId)) {
+        delete map[expenseId];
+        localStorage.setItem(STORAGE_KEYS.DELETED_EXPENSES, JSON.stringify(map));
+      }
+    } catch (_) {}
+  }
+
   function deleteExpense(expenseId, userId) {
     if (!isValidUserId(userId)) {
       return Promise.reject(new DatabaseError('VALIDATION', 'Invalid user profile.'));
@@ -565,7 +594,57 @@
       };
       getReq.onerror = (e) => abortWith(e.target.error);
     }).then((res) => {
+      recordDeletedExpenseTombstone(expenseId, new Date().toISOString());
       notifyOtherTabs('expense');
+      return res;
+    });
+  }
+
+  /**
+   * Atomically applies remote changes pulled from Cloud Sync into IndexedDB.
+   * Only writes the computed delta without clearing local-only records.
+   */
+  function importMergedSyncData({
+    usersToPut = [],
+    monthlyRecordsToPut = [],
+    categoriesToPut = [],
+    expensesToPut = [],
+    expenseIdsToDelete = []
+  }) {
+    const allStores = [
+      STORE_NAMES.USERS,
+      STORE_NAMES.MONTHLY_RECORDS,
+      STORE_NAMES.CATEGORIES,
+      STORE_NAMES.EXPENSES
+    ];
+
+    return runTransaction(allStores, 'readwrite', (stores, setResult) => {
+      for (const user of usersToPut) {
+        stores[STORE_NAMES.USERS].put(user);
+      }
+      for (const rec of monthlyRecordsToPut) {
+        stores[STORE_NAMES.MONTHLY_RECORDS].put(rec);
+      }
+      for (const cat of categoriesToPut) {
+        stores[STORE_NAMES.CATEGORIES].put(cat);
+      }
+      for (const exp of expensesToPut) {
+        stores[STORE_NAMES.EXPENSES].put(exp);
+        clearDeletedExpenseTombstone(exp.id);
+      }
+      for (const delId of expenseIdsToDelete) {
+        stores[STORE_NAMES.EXPENSES].delete(delId);
+        clearDeletedExpenseTombstone(delId);
+      }
+      setResult({
+        usersUpdated: usersToPut.length,
+        monthlyRecordsUpdated: monthlyRecordsToPut.length,
+        categoriesUpdated: categoriesToPut.length,
+        expensesUpdated: expensesToPut.length,
+        expensesDeleted: expenseIdsToDelete.length
+      });
+    }).then((res) => {
+      notifyOtherTabs('cloudSync');
       return res;
     });
   }
@@ -673,6 +752,9 @@
     updateExpense,
     deleteExpense,
     applyBackupImport,
+    importMergedSyncData,
+    getDeletedExpenseTombstones,
+    clearDeletedExpenseTombstone,
     subscribeToTabUpdates
   };
 })(window);

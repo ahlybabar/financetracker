@@ -5,7 +5,7 @@
  * never cached by this service worker.
  */
 
-const CACHE_NAME = 'our-finances-shell-v2';
+const CACHE_NAME = 'our-finances-shell-v3';
 
 const APP_SHELL_ASSETS = [
   './',
@@ -21,6 +21,7 @@ const APP_SHELL_ASSETS = [
   './js/data-access.js',
   './js/calculations.js',
   './js/backup-restore.js',
+  './js/cloud-sync.js',
   './js/insights.js',
   './js/charts.js',
   './js/ui.js'

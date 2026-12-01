@@ -69,13 +69,22 @@
     '#7EB09B'
   ]);
 
+  const SUPABASE_CONFIG = Object.freeze({
+    DEFAULT_URL: '',
+    DEFAULT_PUBLISHABLE_KEY: 'sb_publishable_5NfSiAJ6RTOFS9BqmPQiqA_qiyV5WNh'
+  });
+
   const STORAGE_KEYS = Object.freeze({
     THEME: 'our_finances_theme',
     LAST_PROFILE: 'our_finances_last_profile',
     LAST_INDIVIDUAL: 'our_finances_last_individual',
     SESSION_YEAR: 'our_finances_session_year',
     SESSION_MONTH: 'our_finances_session_month',
-    SESSION_MANILA_MONTH: 'our_finances_session_manila_month'
+    SESSION_MANILA_MONTH: 'our_finances_session_manila_month',
+    SUPABASE_URL: 'our_finances_supabase_url',
+    SUPABASE_KEY: 'our_finances_supabase_key',
+    DELETED_EXPENSES: 'our_finances_deleted_expenses',
+    LAST_SYNC_AT: 'our_finances_last_sync_at'
   });
 
   function getManilaDateParts(date = new Date()) {
@@ -140,6 +149,7 @@
     ALI_DEFAULT_CATEGORIES,
     CENTEIN_STARTER_CATEGORIES,
     CHART_PALETTE,
+    SUPABASE_CONFIG,
     STORAGE_KEYS,
     getManilaDateParts,
     getPeriodKey,
